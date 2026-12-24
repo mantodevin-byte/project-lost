@@ -6,8 +6,9 @@ import { createPlayer } from './player.js?v=3';
 import { createItems } from './items.js?v=8';
 import { createHorror } from './horror.js?v=6';
 import { createAudio } from './audio.js?v=6';
-import { createMirror } from './mirror.js?v=7';
-import { createToys } from './toys.js?v=6';
+import { createMirror } from './mirror.js?v=10';
+import { createAvatar } from './avatar.js?v=10';
+import { createToys } from './toys.js?v=9';
 import { createVRUI } from './vrui.js?v=7';
 import { createUI, loadSettings } from './ui.js?v=3';
 
@@ -34,6 +35,7 @@ const player = createPlayer(renderer, scene, camera, physics, audio, settings);
 const horror = createHorror(scene, camera, world, physics, audio);
 const items = createItems(scene, physics, player, world, horror, audio);
 const mirror = createMirror(scene, camera, player);
+const avatar = createAvatar(scene, camera, renderer, player, mirror.mesh);
 const toys = createToys(scene, physics, player, items, world, horror, audio);
 const vrui = createVRUI(renderer, scene, camera, player, settings, audio);
 
@@ -56,6 +58,7 @@ renderer.setAnimationLoop((now) => {
     player.update(dt);
     vrui.update(dt);
     mirror.update();
+    avatar.update();
     toys.update(dt);
     items.update(dt);
     world.update(dt);

@@ -67,5 +67,5 @@ export function createMirror(scene, camera, player) {
     mirror.visible = eye.distanceTo(mirror.position) < 4.5; // saves performance far away
   }
 
-  return { update };
+  return { update, mesh: mirror };
 }

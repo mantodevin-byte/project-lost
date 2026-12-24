@@ -1,5 +1,31 @@
 // Movable props, flashlight, inventory (B), drawer, lever and valve.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// Swaps the map's telephone for telephone.glb, same size and place.
+function newPhone(item, node, size) {
+  const textures = new THREE.TextureLoader();
+  const map = textures.load('./telefon_farbe.jpg');
+  map.colorSpace = THREE.SRGBColorSpace;
+  const normalMap = textures.load('./telefon_normal.jpg');
+  map.flipY = normalMap.flipY = false;
+  const material = new THREE.MeshLambertMaterial({ map, normalMap });
+  material.userData.base = material.emissive.clone();
+  new GLTFLoader().load('./telephone.glb', (gltf) => {
+    const model = new THREE.Group();
+    model.add(gltf.scene);
+    gltf.scene.traverse((o) => { if (o.isMesh) o.material = material; });
+    let bounds = new THREE.Box3().setFromObject(model);
+    const s = bounds.getSize(new THREE.Vector3());
+    model.scale.setScalar(Math.max(size.x, size.z) / Math.max(s.x, s.z));
+    bounds = new THREE.Box3().setFromObject(model);
+    const c = bounds.getCenter(new THREE.Vector3());
+    model.position.set(-c.x, -size.y / 2 - bounds.min.y, -c.z);
+    node.removeFromParent();
+    item.mesh.add(model);
+    item.materials.push(material);
+  });
+}
 
 export function createToys(scene, physics, player, items, world, horror, audio) {
   const lambert = (color, emissive = 0) => new THREE.MeshLambertMaterial({ color, emissive });
@@ -68,6 +94,7 @@ export function createToys(scene, physics, player, items, world, horror, audio) 
       item.asleep = true;
       item.big = name.startsWith('Stuhl');
       props.push(item);
+      if (name === 'Telefon') newPhone(item, node, size);
       if (name === 'Radio') radio = item;
     }
   }
