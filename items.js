@@ -51,17 +51,22 @@ export function createItems(scene, physics, player, world, horror, audio) {
 
   const offset = new THREE.Vector3();
   function reachable(hand) {
-    let best = null, bestDist = 0.17;
+    let best = null, bestDist = Infinity;
     for (const item of items) {
       if (item.used || item.holder) continue;
-      const d = item.mesh.position.distanceTo(hand.position);
+      const p = item.mesh.position;
+      // generous reach: roughly next to it is enough, also from above (no bending down)
+      const side = Math.hypot(p.x - hand.position.x, p.z - hand.position.z);
+      const above = hand.position.y - p.y;
+      if (side > 0.45 || above < -0.35 || above > 1.15) continue;
+      const d = p.distanceTo(hand.position);
       if (d < bestDist) { best = item; bestDist = d; }
     }
     return best;
   }
 
   function grab(hand, button) {
-    if (hand.holding) return;
+    if (hand.holding || hand.pointing) return;
     const item = reachable(hand);
     if (!item) return;
     item.holder = hand;

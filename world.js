@@ -89,11 +89,11 @@ export function createWorld(scene, physics, audio) {
   scene.add(lock, lockSign);
 
   // Lights
-  const ambient = new THREE.HemisphereLight(0xb8d0c4, 0x2a241c, 0.9);
+  const ambient = new THREE.HemisphereLight(0xb8d0c4, 0x2a241c, 0.5);
   scene.add(ambient);
   const lamps = [
-    [0xdbffe6, 22, 0, 3.6, -3.5], [0xdbffe6, 22, -2.5, 3.6, -9.5],
-    [0xdbffe6, 22, 2.5, 3.6, -14], [0xff2010, 8, 0, 3.2, -18.6]
+    [0xdbffe6, 13, 0, 3.6, -3.5], [0xdbffe6, 13, -2.5, 3.6, -9.5],
+    [0xdbffe6, 13, 2.5, 3.6, -14], [0xff2010, 8, 0, 3.2, -18.6]
   ].map(([color, power, x, y, z]) => {
     const lamp = new THREE.PointLight(color, power, 13, 1.8);
     lamp.position.set(x, y, z);
@@ -113,7 +113,7 @@ export function createWorld(scene, physics, audio) {
     get elevator() { return elevator; },
     setLight(power) {
       for (const lamp of lamps) lamp.intensity = lamp.userData.power * power;
-      ambient.intensity = 0.25 + 0.65 * power;
+      ambient.intensity = 0.15 + 0.35 * power;
     },
     callElevator(seconds) {
       if (elevator !== 'idle') return;

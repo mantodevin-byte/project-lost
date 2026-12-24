@@ -1,11 +1,12 @@
 // PROJECT LOST - start point. Connects all modules.
 import * as THREE from 'three';
 import { createPhysics } from './physics.js?v=3';
-import { createWorld } from './world.js?v=3';
+import { createWorld } from './world.js?v=5';
 import { createPlayer } from './player.js?v=3';
-import { createItems } from './items.js?v=3';
+import { createItems } from './items.js?v=4';
 import { createHorror } from './horror.js?v=3';
 import { createAudio } from './audio.js?v=3';
+import { createVRUI } from './vrui.js?v=4';
 import { createUI, loadSettings } from './ui.js?v=3';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -30,6 +31,7 @@ const world = createWorld(scene, physics, audio);
 const player = createPlayer(renderer, scene, camera, physics, audio, settings);
 const horror = createHorror(scene, camera, world, physics, audio);
 const items = createItems(scene, physics, player, world, horror, audio);
+const vrui = createVRUI(renderer, scene, camera, player, settings, audio);
 
 window.addEventListener('resize', () => {
   if (renderer.xr.isPresenting) return;
@@ -48,6 +50,7 @@ renderer.setAnimationLoop((now) => {
   audio.tick();
   if (renderer.xr.isPresenting) {
     player.update(dt);
+    vrui.update(dt);
     items.update(dt);
     world.update(dt);
     horror.update(dt);
