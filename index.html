@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROJECT LOST</title>
+<meta name="claude:search" content="A small WebXR horror game prototype for Meta Quest. Press start, enter VR, find the key in a dark room and open the door.">
+<style>
+  body { margin:0; overflow:hidden; background:#000; color:#cfd8d0; font-family:sans-serif; }
+  #menu { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; background:#000a; }
+  #menu h1 { margin:0 0 8px; letter-spacing:4px; }
+  #start { font-size:32px; font-weight:bold; padding:22px 60px; margin:20px; border:0; border-radius:14px; background:#a81c1c; color:#fff; }
+  #start:disabled { background:#444; }
+  #errors { position:fixed; bottom:8px; left:8px; right:8px; color:#ff8080; white-space:pre-wrap; font-family:monospace; }
+</style>
+</head>
+<body>
+<div id="menu">
+  <h1>PROJECT LOST</h1>
+  <p style="color:#6f6">VERSION 2 - BUNKER-MAP</p>
+  <p>Linker Stick: laufen. Rechter Stick: drehen. Greiftaste oder Trigger: greifen.</p>
+  <button id="start" disabled>Lädt...</button>
+  <p id="status">Spiel wird geladen.</p>
+</div>
+<div id="errors"></div>
+
+<!-- Shows errors on the page, because the Quest browser has no easy console -->
+<script>
+  function showError(msg) { document.getElementById('errors').textContent += msg + '\n'; }
+  window.addEventListener('error', function (e) {
+    if (e.message) showError('ERROR: ' + e.message + '  (' + String(e.filename).split('/').pop() + ' line ' + e.lineno + ')');
+    else if (e.target && e.target.src) showError('Could not load: ' + e.target.src);
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) { showError('ERROR: ' + e.reason); });
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+// Environment: your bunker map (bunker.glb), key, elevator doors, lights.
+
+// Blocked areas of your map as [minX, maxX, minZ, maxZ], calculated from bunker.glb
+const BLOCKED = [[-3.1,-1.2,-22.1,-21.9],[-1,-0.9,-22.1,-21.9],[-0.8,-0.5,-22.1,-21.9],[3.9,5.9,-22.1,-21.9],[6.1,6.6,-22.1,-21.9],[-1.2,-1,-22,-21.8],[-0.9,-0.8,-22,-21.9],[5.9,6.1,-22,-21.9],[-3.1,-3,-21.9,-17.7],[-2.6,-1.2,-21.9,-21.8],[-0.6,-0.5,-21.9,-17.7],[3.9,4,-21.9,-17.7],[4.5,6,-21.9,-21.8],[6.5,6.6,-21.9,-17.6],[-3,-2.9,-20.9,-20.7],[-0.7,-0.6,-20.9,-20.7],[4,4.1,-20.9,-20.7],[6.4,6.5,-20.9,-20.7],[-3,-2.9,-19.3,-19.1],[-0.7,-0.6,-19.3,-19.1],[4,4.1,-19.3,-19.1],[6.4,6.5,-19.3,-19.1],[-5.9,-5.7,-18.2,-18],[-3.9,-3.7,-18.2,-17.8],[-7.1,-5.9,-18.1,-17.9],[-5.7,-3.9,-18.1,-17.9],[-3.7,-3.1,-18.1,-17.9],[-0.5,1.7,-18.1,-17.9],[3.3,3.9,-18.1,-17.9],[6.4,6.5,-18.1,-17.6],[6.6,7.2,-18.1,-17.6],[-5.8,-5.7,-18,-17.8],[-7.1,-6.3,-17.9,-17.6],[-6,-5.8,-17.9,-17.8],[-5.7,-5.6,-17.9,-17.8],[-5.1,-4.5,-17.9,-17.8],[-4,-3.9,-17.9,-17.8],[-3,-0.6,-17.9,-17.7],[0.2,0.9,-17.9,-17.6],[1.4,1.7,-17.9,-17.8],[3.3,3.8,-17.9,-17.8],[4,6.4,-17.9,-17.7],[1.4,1.6,-17.8,-17.7],[3.4,3.6,-17.8,-17.7],[-3,-2.8,-17.7,-17.6],[-2.2,-1.9,-17.7,-17.6],[-1.3,-1.1,-17.7,-17.6],[0,0.2,-17.7,-17.5],[4.1,4.3,-17.7,-17.6],[4.9,5.1,-17.7,-17.6],[5.8,6,-17.7,-17.6],[-7.1,-6.9,-17.6,0.1],[-0.1,0,-17.6,-17.1],[0.2,0.5,-17.6,-17.5],[6.9,7.1,-17.6,-10.3],[-0.2,-0.1,-17.5,-17.2],[0,0.1,-17.5,-17.4],[0.3,0.6,-17.5,-17.4],[0.4,0.6,-17.4,-17.2],[0,0.1,-17.3,-17],[0.3,0.4,-17.3,-17],[0.1,0.3,-17.2,-17],[0.4,0.5,-17.2,-17.1],[-6.9,-6.8,-16.7,-14],[-6.8,-6.7,-15.9,-14],[6.6,6.9,-15.6,-14.8],[4.5,4.7,-14.8,-14.1],[4.2,4.5,-14.7,-14.3],[4.7,5.1,-14.7,-14],[4.1,4.2,-14.6,-14.3],[5.1,5.5,-14.6,-13.9],[5.5,5.8,-14.5,-13.9],[4.3,4.5,-14.3,-14.2],[4.4,4.5,-14.2,-14.1],[4.6,4.7,-14.1,-14],[-6.7,-5.9,-14,-12.4],[5,5.1,-14,-13.9],[5.4,5.7,-13.9,-13.8],[6.3,6.9,-13.8,-13.7],[6.3,6.4,-13.7,-13.2],[6.8,6.9,-13.7,-13.2],[6.2,6.3,-13.4,-13.3],[-6.9,-6.7,-13.3,-12.5],[6.4,6.8,-13.3,-13.2],[6.7,6.9,-12.4,-12.1],[6.8,6.9,-12.1,-10.1],[-6.9,-5.7,-11.7,-9.4],[6.7,6.8,-11.6,-11.4],[6.7,6.8,-11.2,-11],[6.7,6.8,-10.5,-10.2],[7,7.1,-10.3,0.1],[6.9,7,-10.2,0.1],[-5.7,-5.3,-9.9,-9.8],[-4.8,-4.6,-9.9,-9.5],[-4.4,-3.9,-9.9,-8.9],[-5.6,-4.9,-9.8,-9.7],[-5.2,-4.8,-9.7,-9.6],[-4.6,-4.5,-9.7,-9.5],[-4.5,-4.4,-9.6,-9.3],[-6.9,-6.3,-9.4,-7],[-4.6,-4.5,-9.4,-9.2],[-6.3,-5.7,-9.3,-7],[-4.8,-4.6,-9.3,-9.1],[-4,-3.8,-8.7,-8.5],[-3.6,-3.1,-8.7,-7.7],[-3.9,-3.7,-8.5,-8.4],[-3.8,-3.6,-8.4,-8.3],[6.6,6.9,-8.4,-7.6],[-3.7,-3.6,-8.3,-8.1],[-3.8,-3.7,-8.2,-8],[-4,-3.8,-8.1,-7.9],[-2.8,0.5,-8.1,-7.7],[-2.7,0.4,-7.7,-6.9],[6.3,6.6,-7.7,-7.6],[0.4,0.6,-7.6,-7.4],[6.3,6.4,-7.6,-5.8],[6.8,6.9,-7.6,-5.8],[0.6,0.7,-7.5,-7.3],[0.5,0.6,-7.4,-7.3],[0.7,0.8,-7.4,-7.2],[0.8,1,-7.3,-7.1],[1,1.1,-7.2,-6.9],[6.2,6.3,-7.2,-7.1],[0.9,1,-7.1,-7],[1.1,1.2,-7.1,-6.9],[6.4,6.8,-7.1,-7],[1.2,1.7,-7,-6],[1.9,2.1,-7,-6.8],[1.8,2,-6.8,-6.7],[1.7,1.9,-6.7,-6.6],[1.7,1.8,-6.6,-6.4],[6.2,6.3,-6.6,-6.5],[1.8,1.9,-6.5,-6.3],[6.4,6.8,-6.5,-6.3],[1.9,2.1,-6.4,-6],[2.1,2.2,-6.2,-6],[2.2,2.7,-6.1,-6],[2.3,3.1,-6,-5.9],[6.2,6.3,-6,-5.9],[2.8,3.6,-5.9,-5.8],[6.4,6.8,-5.9,-5.8],[3.3,4.1,-5.8,-5.7],[3.8,4.6,-5.7,-5.6],[4.3,4.8,-5.6,-5.5],[-5,-3.6,-5.5,-3.4],[-5.1,-5,-5.4,-3.4],[-3.6,-3.5,-5.4,-3.4],[-6.9,-6.6,-4.6,-3.8],[6.6,6.9,-4.6,-3.8],[-6.9,6.9,-0.1,0.1]];
+
+function makeSign(text, width, color) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = color;
+  g.font = 'bold 44px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 256, 64, 500);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4),
+    new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+}
+
+function createWorld(scene) {
+  const solids = BLOCKED.map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ }));
+  const doorSolid = { minX: 1.6, maxX: 3.4, minZ: -18.1, maxZ: -17.85 };
+  solids.push(doorSolid);
+
+  let doorL = null, doorR = null;
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const ready = loader.loadAsync('./bunker.glb').then((gltf) => {
+    // Simpler materials run much faster on the Quest 2
+    const cheap = new Map();
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = o.material;
+      if (!cheap.has(m)) {
+        cheap.set(m, new THREE.MeshLambertMaterial({
+          name: m.name, color: m.color, map: m.map, normalMap: m.normalMap,
+          emissive: m.emissive, emissiveMap: m.emissiveMap,
+          emissiveIntensity: m.emissiveIntensity, side: m.side,
+          vertexColors: m.vertexColors
+        }));
+      }
+      o.material = cheap.get(m);
+    });
+    scene.add(gltf.scene);
+    doorL = gltf.scene.getObjectByName('Aufzugtuer_L');
+    doorR = gltf.scene.getObjectByName('Aufzugtuer_R');
+  });
+
+  // Elevator cabin behind the doors, so you cannot walk out of the map
+  const metal = new THREE.MeshLambertMaterial({ color: 0x4d5752 });
+  for (const [sx, sy, sz, x, y, z, blocks] of [
+    [0.1, 2.8, 1.6, 1.6, 1.4, -18.85, true], [0.1, 2.8, 1.6, 3.4, 1.4, -18.85, true],
+    [1.9, 2.8, 0.1, 2.5, 1.4, -19.65, true],
+    [1.9, 0.1, 1.6, 2.5, -0.05, -18.85, false], [1.9, 0.1, 1.6, 2.5, 2.8, -18.85, false]
+  ]) {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), metal);
+    part.position.set(x, y, z);
+    scene.add(part);
+    if (blocks) solids.push({ minX: x - sx / 2, maxX: x + sx / 2, minZ: z - sz / 2, maxZ: z + sz / 2 });
+  }
+  const end = makeSign('ENDE DER DEMO', 1.4, '#ff6060');
+  end.position.set(2.5, 1.6, -19.58);
+  scene.add(end);
+
+  // Elevator call panel = the lock
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.04),
+    new THREE.MeshBasicMaterial({ color: 0xaa1111 }));
+  lock.position.set(3.66, 1.5, -17.82);
+  const lockSign = makeSign('KEY', 0.5, '#ff5555');
+  lockSign.position.set(3.66, 2.0, -17.82);
+  scene.add(lock, lockSign);
+
+  // The key lies on the reception desk
+  const key = new THREE.Group();
+  const gold = new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0x886600 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 16), gold);
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.14), gold);
+  shaft.position.z = -0.11;
+  const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.05, 0.018), gold);
+  tooth.position.set(0, -0.03, -0.17);
+  key.add(ring, shaft, tooth);
+  key.position.set(-1.35, 0.95, -7.05);
+  scene.add(key);
+
+  // Lights
+  const ambient = new THREE.HemisphereLight(0xb8d0c4, 0x2a241c, 0.9);
+  scene.add(ambient);
+  const lamps = [
+    [0xdbffe6, 22, 0, 3.6, -3.5], [0xdbffe6, 22, -2.5, 3.6, -9.5],
+    [0xdbffe6, 22, 2.5, 3.6, -14], [0xff2010, 8, 0, 3.2, -18.6]
+  ].map(([color, power, x, y, z]) => {
+    const lamp = new THREE.PointLight(color, power, 13, 1.8);
+    lamp.position.set(x, y, z);
+    lamp.userData.power = power;
+    scene.add(lamp);
+    return lamp;
+  });
+
+  let doorOpening = false;
+  let opened = 0;
+  return {
+    solids, key, lock, ready,
+    setLight(power) {
+      for (const lamp of lamps) lamp.intensity = lamp.userData.power * power;
+      ambient.intensity = 0.25 + 0.65 * power;
+    },
+    openDoor() {
+      if (doorOpening) return;
+      doorOpening = true;
+      lock.material.color.set(0x11cc33);
+      solids.splice(solids.indexOf(doorSolid), 1);
+    },
+    update(dt) {
+      if (!doorOpening || !doorL || opened >= 0.78) return;
+      const step = dt * 0.4;
+      opened += step;
+      doorL.position.x -= step;
+      doorR.position.x += step;
+    }
+  };
+}
+
+// VR player: headset rig, two controllers, hands, movement and wall collision.
+
+const SPEED = 1.6;          // metres per second
+const TURN = Math.PI / 6;   // snap turn, 30 degrees
+const RADIUS = 0.25;        // body size for collision
+const DEADZONE = 0.2;
+
+function createPlayer(renderer, scene, camera, world) {
+  const rig = new THREE.Group(); // moving the rig moves the whole player
+  rig.position.set(0.8, 0, -2.2); // start at the near end of the room
+  rig.add(camera);
+  scene.add(rig);
+
+  const hands = [0, 1].map((i) => {
+    const grip = renderer.xr.getControllerGrip(i);
+    const controller = renderer.xr.getController(i);
+    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 1),
+      new THREE.MeshLambertMaterial({ color: 0x7a5236, emissive: 0x1c100a }));
+    mesh.scale.set(1, 0.7, 1.4);
+    grip.add(mesh);
+    rig.add(grip, controller);
+    const hand = { grip, controller, source: null, onGrab: null, onRelease: null };
+    controller.addEventListener('connected', (e) => { hand.source = e.data; });
+    controller.addEventListener('disconnected', () => { hand.source = null; });
+    for (const name of ['squeeze', 'select']) { // grip button and trigger
+      controller.addEventListener(name + 'start', () => hand.onGrab && hand.onGrab(hand, name));
+      controller.addEventListener(name + 'end', () => hand.onRelease && hand.onRelease(hand, name));
+    }
+    return hand;
+  });
+
+  const head = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  let turnReady = true;
+
+  function snapTurn(direction) {
+    camera.getWorldPosition(head);
+    rig.position.sub(head).applyAxisAngle(UP, -direction * TURN).add(head);
+    rig.rotation.y -= direction * TURN;
+    rig.updateMatrixWorld(true);
+  }
+
+  // Push the rig out of any wall the head has entered
+  function collide() {
+    rig.updateMatrixWorld(true);
+    camera.getWorldPosition(head);
+    for (const s of world.solids) {
+      const nx = THREE.MathUtils.clamp(head.x, s.minX, s.maxX);
+      const nz = THREE.MathUtils.clamp(head.z, s.minZ, s.maxZ);
+      const dx = head.x - nx, dz = head.z - nz;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0 && dist < RADIUS) {
+        const push = (RADIUS - dist) / dist;
+        rig.position.x += dx * push; rig.position.z += dz * push;
+        head.x += dx * push; head.z += dz * push;
+      }
+    }
+  }
+
+  function update(dt) {
+    if (!renderer.xr.isPresenting) return;
+    for (const hand of hands) {
+      const pad = hand.source && hand.source.gamepad;
+      if (!pad || pad.axes.length < 4) continue;
+      const x = pad.axes[2], y = pad.axes[3];
+      if (hand.source.handedness === 'left') {
+        if (Math.hypot(x, y) < DEADZONE) continue;
+        camera.getWorldDirection(forward);
+        forward.y = 0;
+        forward.normalize();
+        // forward = where you look; right = forward turned 90 degrees
+        rig.position.x += (forward.x * -y - forward.z * x) * SPEED * dt;
+        rig.position.z += (forward.z * -y + forward.x * x) * SPEED * dt;
+      } else if (hand.source.handedness === 'right') {
+        if (turnReady && Math.abs(x) > 0.7) { snapTurn(Math.sign(x)); turnReady = false; }
+        if (Math.abs(x) < 0.3) turnReady = true;
+      }
+    }
+    collide();
+  }
+
+  return { rig, hands, update };
+}
+
+// Interactions: grab the key, bring it to the lock, open the door.
+
+function createInteractions(player, world, horror) {
+  const { key, lock } = world;
+  const home = key.position.clone();
+  const scene = key.parent;
+  let holder = null;
+  let button = null;
+  let used = false;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+
+  function grab(hand, name) {
+    if (used || holder) return;
+    hand.grip.getWorldPosition(a);
+    key.getWorldPosition(b);
+    if (a.distanceTo(b) > 0.25) return;
+    holder = hand;
+    button = name;
+    hand.grip.add(key);
+    key.position.set(0, 0, -0.05);
+    key.rotation.set(0, 0, 0);
+    buzz(hand, 0.6, 80);
+    horror.trigger(); // the scare starts the first time you take the key
+  }
+
+  function release(hand, name) {
+    if (holder !== hand || button !== name) return;
+    holder = null;
+    scene.attach(key);
+    key.position.copy(home); // goes back to the pedestal so it can't get lost
+    key.rotation.set(0, 0, 0);
+  }
+
+  function buzz(hand, strength, ms) {
+    const act = hand.source && hand.source.gamepad && hand.source.gamepad.hapticActuators;
+    if (act && act[0] && act[0].pulse) act[0].pulse(strength, ms);
+  }
+
+  for (const hand of player.hands) {
+    hand.onGrab = grab;
+    hand.onRelease = release;
+  }
+
+  return {
+    get holding() { return holder !== null; },
+    get used() { return used; },
+    update(dt) {
+      if (!used && !holder) key.rotation.y += dt;
+      if (!holder) return;
+      key.getWorldPosition(a);
+      lock.getWorldPosition(b);
+      if (a.distanceTo(b) < 0.3) {
+        used = true;
+        buzz(holder, 1, 200);
+        holder = null;
+        scene.remove(key);
+        key.removeFromParent();
+        world.openDoor();
+        horror.doorSound();
+      }
+    }
+  };
+}
+
+// Horror events: sounds (made in code), flickering light, The Watcher.
+
+function createHorror(scene, camera, world) {
+  let audio = null;
+
+  function startAudio() {
+    if (audio) { audio.resume(); return; }
+    audio = new AudioContext();
+    audio.resume();
+    // Low background drone
+    for (const freq of [48, 51]) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = freq;
+      gain.gain.value = 0.015;
+      osc.connect(gain).connect(audio.destination);
+      osc.start();
+    }
+  }
+
+  function tone(from, to, seconds, volume, type) {
+    if (!audio) return;
+    const t = audio.currentTime;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + seconds);
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + seconds);
+  }
+
+  // The Watcher: tall dark shape with two pale eyes
+  const watcher = new THREE.Group();
+  const skin = new THREE.MeshLambertMaterial({ color: 0x111111 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.5, 8), skin);
+  body.position.y = 0.95;
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), skin);
+  headMesh.position.y = 1.87;
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe8fff0, fog: false });
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), eyeMat);
+    eye.position.set(side * 0.07, 1.9, 0.18);
+    watcher.add(eye);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 0.06), skin);
+    arm.position.set(side * 0.27, 1.05, 0);
+    arm.rotation.z = side * 0.12;
+    watcher.add(arm);
+  }
+  watcher.add(body, headMesh);
+  watcher.visible = false;
+  scene.add(watcher);
+
+  // idle -> flicker -> dark -> watching -> done
+  let state = 'idle';
+  let time = 0;
+  let seenFor = 0;
+  const head = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  const toIt = new THREE.Vector3();
+
+  function go(next) { state = next; time = 0; }
+
+  const light = (power) => world.setLight(power);
+
+  // Choose a free spot in the room that is as far behind the player as possible
+  function placeBehind() {
+    camera.getWorldPosition(head);
+    camera.getWorldDirection(look);
+    look.y = 0;
+    look.normalize();
+    let best = null, bestScore = Infinity;
+    for (let x = -5; x <= 5.5; x += 0.7) {
+      for (let z = -17; z <= -1; z += 0.7) {
+        const blocked = world.solids.some((s) =>
+          x > s.minX - 0.4 && x < s.maxX + 0.4 && z > s.minZ - 0.4 && z < s.maxZ + 0.4);
+        if (blocked) continue;
+        toIt.set(x - head.x, 0, z - head.z);
+        const d = toIt.length();
+        if (d < 2.5 || d > 7) continue;
+        const score = toIt.normalize().dot(look); // -1 is directly behind
+        if (score < bestScore) { bestScore = score; best = [x, z]; }
+      }
+    }
+    if (!best) best = [0, -12];
+    watcher.position.set(best[0], 0, best[1]);
+    watcher.rotation.y = Math.atan2(head.x - best[0], head.z - best[1]);
+  }
+
+  function update(dt) {
+    time += dt;
+    if (state === 'idle' || state === 'done') {
+      light(Math.random() < 0.006 ? 0.35 : 1); // rare small flicker
+    } else if (state === 'flicker') {
+      light(Math.random() < 0.5 ? 0.1 : 1);
+      if (time > 1.5) { light(0); go('dark'); tone(90, 30, 1.2, 0.3, 'sine'); }
+    } else if (state === 'dark') {
+      light(0);
+      if (time > 1.5) {
+        placeBehind();
+        watcher.visible = true;
+        seenFor = 0;
+        go('watching');
+        tone(140, 60, 0.25, 0.4, 'square');
+      }
+    } else if (state === 'watching') {
+      light(Math.random() < 0.1 ? 0.15 : 0.6);
+      camera.getWorldPosition(head);
+      camera.getWorldDirection(look);
+      toIt.set(watcher.position.x, 1.7, watcher.position.z).sub(head).normalize();
+      if (look.dot(toIt) > 0.82) seenFor += dt;
+      // It vanishes shortly after you see it, or gives up after 15 seconds
+      if (seenFor > 0.5 || time > 15) {
+        if (seenFor > 0.5) tone(900, 120, 0.7, 0.35, 'sawtooth');
+        watcher.visible = false;
+        go('done');
+      }
+    }
+  }
+
+  return {
+    startAudio,
+    update,
+    watcher,
+    get state() { return state; },
+    trigger() { if (state === 'idle') go('flicker'); },
+    doorSound() { tone(70, 45, 2.5, 0.25, 'sawtooth'); }
+  };
+}
+
+// ---------- Main ----------
+// PROJECT LOST - start point. Connects all modules.
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020304);
+scene.fog = new THREE.Fog(0x020304, 8, 30);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 60);
+camera.position.set(0, 1.6, 0); // only used before VR starts
+
+const world = createWorld(scene);
+const player = createPlayer(renderer, scene, camera, world);
+const horror = createHorror(scene, camera, world);
+const interactions = createInteractions(player, world, horror);
+
+renderer.xr.addEventListener('sessionstart', () => horror.startAudio());
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const timer = new THREE.Timer();
+renderer.setAnimationLoop((time) => {
+  timer.update(time);
+  const dt = Math.min(timer.getDelta(), 0.05);
+  player.update(dt);
+  interactions.update(dt);
+  world.update(dt);
+  horror.update(dt);
+  renderer.render(scene, camera);
+});
+
+
+// Used for testing
+window.__game = { THREE, scene, camera, renderer, world, player, interactions, horror };
+
+// ---------- Start button: asks the Quest for permission to enter VR ----------
+const button = document.getElementById('start');
+const info = document.getElementById('status');
+
+async function setupStart() {
+  if (!navigator.xr) {
+    info.textContent = 'Hier gibt es kein VR. Öffne den Link im Meta Quest Browser (Adresse mit https).';
+    button.textContent = 'VR nicht verfügbar';
+    return;
+  }
+  const ok = await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+  if (!ok) {
+    info.textContent = 'VR ist in diesem Fenster gesperrt oder wird nicht unterstützt. Öffne das Spiel direkt im Meta Quest Browser.';
+    button.textContent = 'VR nicht verfügbar';
+    return;
+  }
+  info.textContent = 'Map wird geladen...';
+  try { await world.ready; } catch (e) {
+    info.textContent = 'bunker.glb konnte nicht geladen werden. Liegt die Datei neben index.html? ' + e.message;
+    return;
+  }
+  info.textContent = 'Bereit. Drücke START und erlaube den VR-Zugriff.';
+  button.textContent = 'START (VR)';
+  button.disabled = false;
+}
+
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  try {
+    horror.startAudio();
+    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+    session.addEventListener('end', () => {
+      document.getElementById('menu').style.display = '';
+      button.disabled = false;
+    });
+    await renderer.xr.setSession(session);
+    document.getElementById('menu').style.display = 'none';
+  } catch (e) {
+    info.textContent = 'VR konnte nicht starten: ' + e.name + ' - ' + e.message;
+    button.disabled = false;
+  }
+});
+setupStart();
+</script>
+</body>
+</html>
