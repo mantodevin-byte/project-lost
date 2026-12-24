@@ -58,8 +58,20 @@ export function createHorror(scene, camera, world, physics, audio) {
     watcher.rotation.y = Math.atan2(head.x - best[0], head.z - best[1]);
   }
 
+  let bait = null, quiet = 0;
+  function lure(pos) {
+    if (state === 'watching') { bait = pos.clone(); seenFor = 0; time = 0; }
+    else if (state !== 'flicker' && state !== 'dark' && quiet <= 0) { bait = pos.clone(); quiet = 25; audio.music('tension'); go('flicker'); }
+  }
+
   function update(dt) {
     time += dt;
+    quiet -= dt;
+    if (state === 'watching' && bait) {
+      toIt.set(bait.x - watcher.position.x, 0, bait.z - watcher.position.z);
+      const d = toIt.length();
+      if (d > 0.3) watcher.position.addScaledVector(toIt, Math.min(d, 2 * dt) / d);
+    }
     if (state === 'idle' || state === 'done') {
       world.setLight(Math.random() < 0.006 ? 0.35 : 1);
     } else if (state === 'waiting') {
@@ -73,6 +85,7 @@ export function createHorror(scene, camera, world, physics, audio) {
       world.setLight(0);
       if (time > 2) {
         placeBehind();
+        if (bait) watcher.position.set(bait.x, 0, bait.z);
         watcher.visible = true;
         seenFor = 0;
         audio.appear();
@@ -87,6 +100,7 @@ export function createHorror(scene, camera, world, physics, audio) {
       if (seenFor > 0.7 || time > 15) {
         if (seenFor > 0.7) audio.screech();
         watcher.visible = false;
+        bait = null;
         audio.music('explore');
         go('done');
       }
@@ -94,7 +108,7 @@ export function createHorror(scene, camera, world, physics, audio) {
   }
 
   return {
-    watcher, update,
+    watcher, update, lure,
     get state() { return state; },
     get delay() { return delay; },
     keyTaken() {

@@ -60,7 +60,7 @@ export function createWorld(scene, physics, audio) {
     doorR = gltf.scene.getObjectByName('Aufzugtuer_R');
     onProgress(0.9, 'Hitboxen werden berechnet...');
     await new Promise((r) => setTimeout(r, 50)); // lets the loading bar draw
-    physics.build(gltf.scene, ['Aufzugtuer_L', 'Aufzugtuer_R']);
+    physics.build(gltf.scene, ['Aufzugtuer_L', 'Aufzugtuer_R', 'Stuhl_1', 'Stuhl_2', 'Stuhl_3', 'Telefon', 'Radio', 'Schreibtischlampe']);
     onProgress(1, 'Fertig');
   }
 

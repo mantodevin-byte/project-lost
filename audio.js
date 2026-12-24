@@ -179,6 +179,7 @@ export function createAudio(settings) {
     step: fx((t) => hiss(sfxBus, t, 0.09, 0.25, 320, 'lowpass')),
     pickup: fx((t) => { voice(sfxBus, 880, t, 0.25, 0.12, 'triangle'); voice(sfxBus, 1320, t + 0.07, 0.3, 0.1, 'triangle'); }),
     beep: fx((t) => voice(sfxBus, 990, t, 0.18, 0.12, 'square')),
+    static: fx((t, power) => hiss(sfxBus, t, 0.35, 0.25 * power, 3200)),
     clank: fx((t, power) => { hiss(sfxBus, t, 0.12, 0.3 * power, 2200); voice(sfxBus, 420, t, 0.3, 0.12 * power, 'square'); }),
     blackout: fx((t) => { voice(sfxBus, 90, t, 1.5, 0.5, 'sine', 0.01, 28); hiss(sfxBus, t, 0.6, 0.3, 200, 'lowpass'); }),
     appear: fx((t) => { voice(sfxBus, 140, t, 0.5, 0.35, 'square', 0.01, 50); hiss(sfxBus, t, 1.2, 0.2, 900); }),

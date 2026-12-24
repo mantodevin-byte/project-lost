@@ -10,7 +10,7 @@ export function createVRUI(renderer, scene, camera, player, settings, audio) {
   // body and hand materials, remembered with their first colour
   const mats = new Map();
   for (const root of [player.body.group, ...player.hands.map((h) => h.model.group)]) root.traverse((o) => {
-    if (o.isMesh && !mats.has(o.material)) mats.set(o.material, { color: o.material.color.clone(), emissive: o.material.emissive.clone() });
+    if (o.isMesh && !o.material.userData.noTint && !mats.has(o.material)) mats.set(o.material, { color: o.material.color.clone(), emissive: o.material.emissive.clone() });
   });
   function paint() {
     const tone = TONES[settings.tone];
